@@ -1,0 +1,46 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() { return request.auth != null; }
+    function validText(value, maxLength) {
+      return value is string && value.size() > 0 && value.size() <= maxLength;
+    }
+
+    match /videos/{videoId} {
+      allow read: if signedIn();
+      allow create: if signedIn()
+        && request.resource.data.ownerId == request.auth.uid
+        && validText(request.resource.data.title, 120)
+        && request.resource.data.cat in ['Music', 'Natok', 'Tech', 'Vlogs', 'News', 'Gaming']
+        && request.resource.data.type in ['video', 'short']
+        && request.resource.data.url is string
+        && request.resource.data.storagePath.matches('videos/' + request.auth.uid + '/.*');
+      allow update, delete: if signedIn() && resource.data.ownerId == request.auth.uid;
+
+      match /comments/{commentId} {
+        allow read: if signedIn();
+        allow create: if signedIn()
+          && request.resource.data.userId == request.auth.uid
+          && validText(request.resource.data.text, 500);
+        allow update, delete: if signedIn() && resource.data.userId == request.auth.uid;
+      }
+
+      match /likes/{userId} {
+        allow read: if signedIn();
+        allow create: if signedIn()
+          && userId == request.auth.uid
+          && request.resource.data.userId == request.auth.uid;
+        allow delete: if signedIn() && userId == request.auth.uid;
+        allow update: if false;
+      }
+    }
+
+    match /liveMessages/{messageId} {
+      allow read: if signedIn();
+      allow create: if signedIn()
+        && request.resource.data.userId == request.auth.uid
+        && validText(request.resource.data.text, 300);
+      allow update, delete: if false;
+    }
+  }
+}

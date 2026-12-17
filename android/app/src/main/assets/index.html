@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="bn">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#101018">
+  <title>AmarTube</title>
+  <style>
+    :root{color-scheme:dark;--bg:#101018;--surface:#191923;--surface2:#252533;--text:#f4f4f8;--muted:#a1a1b5;--accent:#ff2e63;--border:#303040}
+    body.light{color-scheme:light;--bg:#f6f7fb;--surface:#fff;--surface2:#eceef5;--text:#14141c;--muted:#5c5c73;--border:#dcdce8}
+    *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:16px system-ui,sans-serif}
+    header{position:sticky;top:0;z-index:3;background:var(--surface);border-bottom:1px solid var(--border);padding:12px;display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+    .brand{font-size:1.2rem;font-weight:800;color:var(--accent);cursor:pointer}input,select,button{font:inherit;border:1px solid var(--border);border-radius:12px;padding:9px 12px;background:var(--surface2);color:var(--text)}
+    input,select{min-width:0}button{cursor:pointer;font-size:.9rem;font-weight:650}button.primary{background:var(--accent);border-color:var(--accent);color:white}.search{flex:1;min-width:160px}
+    nav,.cats{display:flex;gap:8px;overflow:auto;padding:10px 12px;border-bottom:1px solid var(--border);scrollbar-width:none}.cats{border:0}.active{background:var(--text);color:var(--bg)}
+    main{max-width:1180px;padding:16px;margin:auto}.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:14px}.card,.panel{background:var(--surface);border:1px solid var(--border);border-radius:14px;overflow:hidden}.thumb{width:100%;aspect-ratio:16/9;object-fit:cover;background:#000;cursor:pointer}.card-body,.panel{padding:12px}.title{font-weight:700;margin:4px 0 8px;cursor:pointer}.meta{color:var(--muted);font-size:.84rem;display:flex;justify-content:space-between;gap:8px}.pill{font-size:.75rem;color:#fff;background:#bd1233;padding:3px 8px;border-radius:20px}
+    .row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.row input{flex:1}.stack{display:grid;gap:12px}.shorts{max-width:460px;margin:auto}.shorts video{width:100%;max-height:70vh;background:#000}.chat{height:min(55vh,460px);display:flex;flex-direction:column}.messages{overflow:auto;flex:1;display:grid;align-content:start;gap:7px;margin:12px 0}.message{background:var(--surface2);padding:9px;border-radius:10px;overflow-wrap:anywhere}.modal{position:fixed;inset:0;z-index:5;display:none;align-items:center;justify-content:center;padding:12px;background:#000b}.modal.open{display:flex}.modal-content{width:min(720px,100%);max-height:92vh;overflow:auto;background:var(--surface);padding:16px;border:1px solid var(--border);border-radius:16px}.modal video{width:100%;max-height:390px;background:#000}.modal-head{display:flex;justify-content:space-between;align-items:center}.comments{display:grid;gap:8px;margin-top:12px}.muted{color:var(--muted)}.error{color:#ff8ca8}.small{font-size:.84rem}.file{max-width:100%}label{display:block;margin:10px 0 4px}@media(max-width:600px){header{gap:7px}.brand{width:100%}nav{padding:8px}.grid{grid-template-columns:1fr}main{padding:12px}}
+  </style>
+</head>
+<body>
+  <header>
+    <div class="brand" id="homeBrand">▶ AmarTube</div>
+    <input id="search" class="search" type="search" placeholder="ভিডিও বা চ্যানেল খুঁজুন…">
+    <button id="theme">🌓</button><button id="uploadOpen" class="primary">＋ আপলোড</button>
+  </header>
+  <nav id="nav"></nav><div id="cats" class="cats"></div><main id="app"><p>অ্যাপ চালু হচ্ছে…</p></main>
+  <div id="playerModal" class="modal"><div class="modal-content">
+    <div class="modal-head"><h3 id="playerTitle">ভিডিও</h3><button id="playerClose">✕</button></div>
+    <video id="player" controls playsinline></video><p id="playerMeta" class="muted small"></p>
+    <div id="playerActions" class="row"></div><hr>
+    <h4>কমেন্ট</h4><form id="commentForm" class="row"><input id="commentText" placeholder="কমেন্ট লিখুন…" maxlength="500" required><button>পাঠান</button></form>
+    <div id="comments" class="comments"></div>
+  </div></div>
+  <div id="uploadModal" class="modal"><div class="modal-content">
+    <div class="modal-head"><h3>ভিডিও আপলোড</h3><button id="uploadClose">✕</button></div>
+    <form id="uploadForm">
+      <label for="upTitle">টাইটেল</label><input id="upTitle" maxlength="120" required>
+      <label for="upCat">ক্যাটাগরি</label><select id="upCat"><option>Music</option><option>Natok</option><option>Tech</option><option>Vlogs</option><option>News</option><option>Gaming</option></select>
+      <label for="upType">ধরন</label><select id="upType"><option value="video">ভিডিও</option><option value="short">Short</option></select>
+      <label for="upFile">ভিডিও ফাইল (সর্বোচ্চ 500 MB)</label><input id="upFile" class="file" type="file" accept="video/*" required>
+      <p id="uploadError" class="error small"></p><button id="publish" class="primary">আপলোড ও প্রকাশ</button>
+    </form>
+  </div></div>
+  <script type="module">
+    import {initializeApp} from "https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js";
+    import {getAuth, signInAnonymously, onAuthStateChanged} from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
+    import {getFirestore, collection, addDoc, deleteDoc, doc, getDocs, onSnapshot, orderBy, query, serverTimestamp, setDoc, where} from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
+    import {getStorage, ref, uploadBytesResumable, getDownloadURL} from "https://www.gstatic.com/firebasejs/10.14.1/firebase-storage.js";
+
+    const firebaseConfig = {
+      apiKey: "YOUR_FIREBASE_API_KEY",
+      authDomain: "YOUR_PROJECT_ID.firebaseapp.com",
+      projectId: "YOUR_PROJECT_ID",
+      storageBucket: "YOUR_PROJECT_ID.appspot.com",
+      appId: "YOUR_FIREBASE_APP_ID"
+    };
+    const demo = [
+      {id:"demo1",title:"বাংলা মিউজিক সেশন",channel:"AmarTube Demo",cat:"Music",views:"12K",likes:0,type:"video",url:"https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/BigBuckBunny.mp4"},
+      {id:"demo2",title:"এক মিনিটে কোডিং টিপস #shorts",channel:"AmarTube Demo",cat:"Tech",views:"19K",likes:0,type:"short",url:"https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ForBiggerJoyrides.mp4"}
+    ];
+    const categories=["All","Music","Natok","Tech","Vlogs","News","Gaming"];
+    const saved=JSON.parse(localStorage.getItem("amartube_local")||"{}");
+    let app,auth,db,storage,user=null,videos=[],view="home",category="All",current=null,unsubVideos=null,unsubComments=null,unsubChat=null;
+    let playlist=new Set(saved.playlist||[]),stars=Number(saved.stars??100),subs=new Set(saved.subs||[]);
+    const $=id=>document.getElementById(id), root=$("app");
+    const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+    const isConfigured=()=>!firebaseConfig.apiKey.startsWith("YOUR_")&&!firebaseConfig.projectId.startsWith("YOUR_");
+    function persist(){localStorage.setItem("amartube_local",JSON.stringify({playlist:[...playlist],stars,subs:[...subs]}))}
+    function el(tag,attrs={},text){const n=document.createElement(tag);for(const [k,v] of Object.entries(attrs))n.setAttribute(k,v);if(text!==undefined)n.textContent=text;return n}
+    function note(message){$("uploadError").textContent=message}
+    function showError(message){root.replaceChildren(el("section",{class:"panel"},message))}
+    function header(){const nav=$("nav");nav.replaceChildren();for(const [key,label] of [["home","হোম"],["shorts","Shorts"],["live","Live"],["profile","প্রোফাইল"]]){const b=el("button",{class:view===key?"active":""},label);b.onclick=()=>{view=key;render()};nav.append(b)}
+      const cats=$("cats");cats.replaceChildren();cats.hidden=view!=="home";if(!cats.hidden)for(const c of categories){const b=el("button",{class:category===c?"active":""},c);b.onclick=()=>{category=c;render()};cats.append(b)}}
+    function videoCard(v){const card=el("article",{class:"card"}),img=el("video",{class:"thumb",preload:"none",playsinline:""});img.poster=v.thumb||"";img.src=v.url;img.onclick=()=>openPlayer(v.id);img.controls=false;img.muted=true;
+      const body=el("div",{class:"card-body"}),title=el("div",{class:"title"},v.title);title.onclick=()=>openPlayer(v.id);const meta=el("div",{class:"meta"});meta.append(el("span",{},v.channel||"Creator"),el("span",{},v.cat||"Video"));body.append(title,meta);card.append(img,body);return card}
+    function render(){header();if(!user){showError("Firebase-এ সংযোগ হচ্ছে…");return}
+      const q=$("search").value.trim().toLocaleLowerCase();
+      if(view==="home"||view==="shorts"){const wanted=view==="shorts"?"short":"video";const list=videos.filter(v=>v.type===wanted&&(view!=="home"||category==="All"||v.cat===category)&&(!q||`${v.title} ${v.channel} ${v.cat}`.toLocaleLowerCase().includes(q)));
+        const grid=el("div",{class:view==="shorts"?"stack shorts":"grid"});for(const v of list){if(view==="shorts"){const item=el("article",{class:"card"}),vid=el("video",{controls:"",playsinline:"",preload:"metadata"});vid.src=v.url;const b=el("div",{class:"card-body"});b.append(el("div",{class:"title"},v.title),el("button",{},"কমেন্ট ও স্টার"));b.lastChild.onclick=()=>openPlayer(v.id);item.append(vid,b);grid.append(item)}else grid.append(videoCard(v))}
+        root.replaceChildren(grid);if(!list.length)root.append(el("p",{class:"muted"},"কোনো ভিডিও পাওয়া যায়নি।"));return}
+      if(view==="live"){renderLive();return}
+      if(view==="profile"){const panel=el("section",{class:"panel"});panel.append(el("h3",{},"আমার প্রোফাইল ও রিওয়ার্ড"),el("p",{},`স্টার ব্যালেন্স: ${stars} ★ (এই ডিভাইসে সংরক্ষিত)`),el("p",{class:"muted"},`সাবস্ক্রাইবড: ${[...subs].join(", ")||"নেই"}`));const reward=el("button",{class:"primary"},"🎁 ডেইলি বোনাস (+২৫ ★)");reward.onclick=claimReward;const reset=el("button",{},"ডেমো রিসেট");reset.onclick=()=>{if(confirm("এই ডিভাইসের স্থানীয় প্লেলিস্ট ও স্টার রিসেট করবেন?")){playlist.clear();stars=100;subs.clear();persist();render()}};panel.append(reward,reset,el("h4",{},"প্লেলিস্ট"));root.replaceChildren(panel);for(const v of videos.filter(v=>playlist.has(v.id)))root.append(videoCard(v))}
+    }
+    async function start(){if(!isConfigured()){showError("চালু করতে README-র নির্দেশনা অনুযায়ী Firebase config বসান এবং Anonymous Authentication চালু করুন।");return}
+      try{app=initializeApp(firebaseConfig);auth=getAuth(app);db=getFirestore(app);storage=getStorage(app);await signInAnonymously(auth);onAuthStateChanged(auth,u=>{user=u;if(!u)return;unsubVideos?.();unsubVideos=onSnapshot(query(collection(db,"videos"),orderBy("createdAt","desc")),snap=>{videos=[...snap.docs.map(d=>({id:d.id,...d.data()})),...demo];render()},err=>showError(`ভিডিও লোড করা যায়নি: ${err.message}`));render()})}
+      catch(err){showError(`Firebase চালু করা যায়নি: ${err.message}`)}}
+    function openPlayer(id){current=videos.find(v=>v.id===id);if(!current)return;$("playerTitle").textContent=current.title;$("playerMeta").textContent=`${current.channel||"Creator"} • ${current.cat||""}`;
+      const player=$("player");player.src=current.url;const actions=$("playerActions");actions.replaceChildren();
+      const like=el("button",{},"👍 লাইক");like.onclick=()=>toggleLike(current);const sub=el("button",{},subs.has(current.channel)?"🔔 সাবস্ক্রাইবড":"🔔 সাবস্ক্রাইব");sub.onclick=()=>{subs.has(current.channel)?subs.delete(current.channel):subs.add(current.channel);persist();sub.textContent=subs.has(current.channel)?"🔔 সাবস্ক্রাইবড":"🔔 সাবস্ক্রাইব"};const save=el("button",{},"📑 প্লেলিস্ট");save.onclick=()=>{playlist.add(current.id);persist();save.textContent="✓ সেভ হয়েছে"};const gift=el("button",{class:"primary"},"★ স্টার গিফট (১০)");gift.onclick=()=>{if(stars<10){alert("পর্যাপ্ত স্টার নেই।");return}stars-=10;persist();alert("১০ স্টার গিফট পাঠানো হয়েছে (শুধু স্থানীয় ডেমো)।")};actions.append(like,sub,save,gift);
+      unsubComments?.();if(!current.id.startsWith("demo"))unsubComments=onSnapshot(query(collection(db,"videos",current.id,"comments"),orderBy("createdAt","asc")),s=>renderComments(s.docs.map(d=>d.data())),e=>renderComments([],e.message));else renderComments([]);
+      $("playerModal").classList.add("open");player.play().catch(()=>{})}
+    function renderComments(items=[],error=""){const box=$("comments");box.replaceChildren();if(error)box.append(el("p",{class:"error"},error));for(const c of items){const m=el("div",{class:"message"});m.append(el("b",{},`${c.displayName||"দর্শক"}: `),document.createTextNode(c.text));box.append(m)}}
+    async function toggleLike(v){if(v.id.startsWith("demo")){alert("ডেমো ভিডিওতে লাইক সংরক্ষণ হয় না।");return}const likeRef=doc(db,"videos",v.id,"likes",user.uid);try{const likes=await getDocs(query(collection(db,"videos",v.id,"likes"),where("userId","==",user.uid)));if(likes.empty)await setDoc(likeRef,{userId:user.uid,createdAt:serverTimestamp()});else await deleteDoc(likeRef)}catch(e){alert(`লাইক আপডেট করা যায়নি: ${e.message}`)}}
+    $("commentForm").onsubmit=async e=>{e.preventDefault();if(!current||current.id.startsWith("demo")){alert("ডেমো ভিডিওতে কমেন্ট সংরক্ষণ হয় না।");return}const text=$("commentText").value.trim();if(!text)return;try{await addDoc(collection(db,"videos",current.id,"comments"),{text,displayName:"দর্শক",userId:user.uid,createdAt:serverTimestamp()});$("commentText").value=""}catch(err){alert(`কমেন্ট পাঠানো যায়নি: ${err.message}`)}};
+    function renderLive(){const layout=el("div",{class:"grid"}),screen=el("section",{class:"card"}),vid=el("video",{class:"thumb",controls:"",playsinline:""});vid.src=demo[0].url;const body=el("div",{class:"card-body"});body.append(el("b",{},"AmarTV ডেমো স্ট্রিম"),el("p",{class:"muted small"},"এটি রেকর্ড করা ডেমো ভিডিও; লাইভ সম্প্রচার নয়।"));screen.append(vid,body);
+      const chat=el("section",{class:"panel chat"});chat.append(el("b",{},"লাইভ চ্যাট"));const messages=el("div",{class:"messages"});chat.append(messages);const form=el("form",{class:"row"}),input=el("input",{placeholder:"মেসেজ লিখুন…",maxlength:"300",required:""}),send=el("button",{class:"primary"},"পাঠান");form.append(input,send);chat.append(form);layout.append(screen,chat);root.replaceChildren(layout);
+      unsubChat?.();unsubChat=onSnapshot(query(collection(db,"liveMessages"),orderBy("createdAt","asc")),snap=>{messages.replaceChildren(...snap.docs.slice(-100).map(d=>{const m=el("div",{class:"message"});m.append(el("b",{},`${d.data().displayName||"দর্শক"}: `),document.createTextNode(d.data().text));return m}))},e=>messages.replaceChildren(el("p",{class:"error"},e.message)));
+      form.onsubmit=async e=>{e.preventDefault();const text=input.value.trim();if(!text)return;try{await addDoc(collection(db,"liveMessages"),{text,displayName:"দর্শক",userId:user.uid,createdAt:serverTimestamp()});input.value=""}catch(err){alert(`মেসেজ পাঠানো যায়নি: ${err.message}`)}}
+    }
+    async function claimReward(){const key=`amartube_reward_${new Date().toISOString().slice(0,10)}`;if(localStorage.getItem(key)){alert("আজকের বোনাস নেওয়া হয়েছে।");return}stars+=25;localStorage.setItem(key,"1");persist();render()}
+    $("uploadForm").onsubmit=async e=>{e.preventDefault();note("");if(!user||!storage){note("Firebase সংযোগ নেই।");return}const file=$("upFile").files[0];if(!file)return;if(!file.type.startsWith("video/")){note("শুধু ভিডিও ফাইল নির্বাচন করুন।");return}if(file.size>500*1024*1024){note("ফাইল 500 MB-এর কম হতে হবে।");return}
+      const title=$("upTitle").value.trim();if(!title)return;const publish=$("publish");publish.disabled=true;publish.textContent="আপলোড হচ্ছে…";
+      try{const path=`videos/${user.uid}/${crypto.randomUUID()}-${file.name.replace(/[^a-zA-Z0-9._-]/g,"_")}`,task=uploadBytesResumable(ref(storage,path),file,{contentType:file.type});await new Promise((resolve,reject)=>task.on("state_changed",s=>{publish.textContent=`আপলোড ${Math.round(100*s.bytesTransferred/s.totalBytes)}%`},reject,resolve));const url=await getDownloadURL(task.snapshot.ref);await addDoc(collection(db,"videos"),{title,cat:$("upCat").value,type:$("upType").value,url,storagePath:path,channel:"AmarTube Creator",ownerId:user.uid,createdAt:serverTimestamp()});$("uploadModal").classList.remove("open");$("uploadForm").reset();view="home"}
+      catch(err){note(`আপলোড ব্যর্থ: ${err.message}`)}finally{publish.disabled=false;publish.textContent="আপলোড ও প্রকাশ"}};
+    $("search").addEventListener("input",render);$("homeBrand").onclick=()=>{view="home";category="All";render()};$("theme").onclick=()=>{document.body.classList.toggle("light");localStorage.setItem("amartube_theme",document.body.classList.contains("light")?"light":"dark")};
+    if(localStorage.getItem("amartube_theme")==="light")document.body.classList.add("light");
+    $("uploadOpen").onclick=()=>{$("uploadModal").classList.add("open");note("")};$("uploadClose").onclick=()=>$("uploadModal").classList.remove("open");$("playerClose").onclick=()=>{$("playerModal").classList.remove("open");$("player").pause();$("player").removeAttribute("src");unsubComments?.();unsubComments=null;unsubChat?.();unsubChat=null};
+    $("uploadModal").addEventListener("click",e=>{if(e.target===$("uploadModal"))$("uploadModal").classList.remove("open")});$("playerModal").addEventListener("click",e=>{if(e.target===$("playerModal"))$("playerClose").click()});
+    start();
+  </script>
+</body>
+</html>
