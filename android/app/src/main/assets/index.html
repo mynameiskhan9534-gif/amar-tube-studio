@@ -42,10 +42,7 @@
     </form>
   </div></div>
   <script type="module">
-    import {initializeApp} from "https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js";
-    import {getAuth, signInAnonymously, onAuthStateChanged} from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
-    import {getFirestore, collection, addDoc, deleteDoc, doc, getDocs, onSnapshot, orderBy, query, serverTimestamp, setDoc, where} from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
-    import {getStorage, ref, uploadBytesResumable, getDownloadURL} from "https://www.gstatic.com/firebasejs/10.14.1/firebase-storage.js";
+    let initializeApp,getAuth,signInAnonymously,onAuthStateChanged,getFirestore,collection,addDoc,deleteDoc,doc,getDocs,onSnapshot,orderBy,query,serverTimestamp,setDoc,where,getStorage,ref,uploadBytesResumable,getDownloadURL;
 
     const firebaseConfig = {
       apiKey: "YOUR_FIREBASE_API_KEY",
@@ -81,8 +78,18 @@
       if(view==="live"){renderLive();return}
       if(view==="profile"){const panel=el("section",{class:"panel"});panel.append(el("h3",{},"আমার প্রোফাইল ও রিওয়ার্ড"),el("p",{},`স্টার ব্যালেন্স: ${stars} ★ (এই ডিভাইসে সংরক্ষিত)`),el("p",{class:"muted"},`সাবস্ক্রাইবড: ${[...subs].join(", ")||"নেই"}`));const reward=el("button",{class:"primary"},"🎁 ডেইলি বোনাস (+২৫ ★)");reward.onclick=claimReward;const reset=el("button",{},"ডেমো রিসেট");reset.onclick=()=>{if(confirm("এই ডিভাইসের স্থানীয় প্লেলিস্ট ও স্টার রিসেট করবেন?")){playlist.clear();stars=100;subs.clear();persist();render()}};panel.append(reward,reset,el("h4",{},"প্লেলিস্ট"));root.replaceChildren(panel);for(const v of videos.filter(v=>playlist.has(v.id)))root.append(videoCard(v))}
     }
-    async function start(){if(!isConfigured()){showError("চালু করতে README-র নির্দেশনা অনুযায়ী Firebase config বসান এবং Anonymous Authentication চালু করুন।");return}
-      try{app=initializeApp(firebaseConfig);auth=getAuth(app);db=getFirestore(app);storage=getStorage(app);await signInAnonymously(auth);onAuthStateChanged(auth,u=>{user=u;if(!u)return;unsubVideos?.();unsubVideos=onSnapshot(query(collection(db,"videos"),orderBy("createdAt","desc")),snap=>{videos=[...snap.docs.map(d=>({id:d.id,...d.data()})),...demo];render()},err=>showError(`ভিডিও লোড করা যায়নি: ${err.message}`));render()})}
+    async function start(){if(!isConfigured()){user={uid:"offline-demo"};videos=[...demo];render();return}
+      try{
+        const [appSdk,authSdk,firestoreSdk,storageSdk]=await Promise.all([
+          import("https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js"),
+          import("https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js"),
+          import("https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js"),
+          import("https://www.gstatic.com/firebasejs/10.14.1/firebase-storage.js")
+        ]);
+        ({initializeApp}=appSdk);({getAuth,signInAnonymously,onAuthStateChanged}=authSdk);
+        ({getFirestore,collection,addDoc,deleteDoc,doc,getDocs,onSnapshot,orderBy,query,serverTimestamp,setDoc,where}=firestoreSdk);
+        ({getStorage,ref,uploadBytesResumable,getDownloadURL}=storageSdk);
+        app=initializeApp(firebaseConfig);auth=getAuth(app);db=getFirestore(app);storage=getStorage(app);await signInAnonymously(auth);onAuthStateChanged(auth,u=>{user=u;if(!u)return;unsubVideos?.();unsubVideos=onSnapshot(query(collection(db,"videos"),orderBy("createdAt","desc")),snap=>{videos=[...snap.docs.map(d=>({id:d.id,...d.data()})),...demo];render()},err=>showError(`ভিডিও লোড করা যায়নি: ${err.message}`));render()})}
       catch(err){showError(`Firebase চালু করা যায়নি: ${err.message}`)}}
     function openPlayer(id){current=videos.find(v=>v.id===id);if(!current)return;$("playerTitle").textContent=current.title;$("playerMeta").textContent=`${current.channel||"Creator"} • ${current.cat||""}`;
       const player=$("player");player.src=current.url;const actions=$("playerActions");actions.replaceChildren();
@@ -94,8 +101,10 @@
     $("commentForm").onsubmit=async e=>{e.preventDefault();if(!current||current.id.startsWith("demo")){alert("ডেমো ভিডিওতে কমেন্ট সংরক্ষণ হয় না।");return}const text=$("commentText").value.trim();if(!text)return;try{await addDoc(collection(db,"videos",current.id,"comments"),{text,displayName:"দর্শক",userId:user.uid,createdAt:serverTimestamp()});$("commentText").value=""}catch(err){alert(`কমেন্ট পাঠানো যায়নি: ${err.message}`)}};
     function renderLive(){const layout=el("div",{class:"grid"}),screen=el("section",{class:"card"}),vid=el("video",{class:"thumb",controls:"",playsinline:""});vid.src=demo[0].url;const body=el("div",{class:"card-body"});body.append(el("b",{},"AmarTV ডেমো স্ট্রিম"),el("p",{class:"muted small"},"এটি রেকর্ড করা ডেমো ভিডিও; লাইভ সম্প্রচার নয়।"));screen.append(vid,body);
       const chat=el("section",{class:"panel chat"});chat.append(el("b",{},"লাইভ চ্যাট"));const messages=el("div",{class:"messages"});chat.append(messages);const form=el("form",{class:"row"}),input=el("input",{placeholder:"মেসেজ লিখুন…",maxlength:"300",required:""}),send=el("button",{class:"primary"},"পাঠান");form.append(input,send);chat.append(form);layout.append(screen,chat);root.replaceChildren(layout);
-      unsubChat?.();unsubChat=onSnapshot(query(collection(db,"liveMessages"),orderBy("createdAt","asc")),snap=>{messages.replaceChildren(...snap.docs.slice(-100).map(d=>{const m=el("div",{class:"message"});m.append(el("b",{},`${d.data().displayName||"দর্শক"}: `),document.createTextNode(d.data().text));return m}))},e=>messages.replaceChildren(el("p",{class:"error"},e.message)));
-      form.onsubmit=async e=>{e.preventDefault();const text=input.value.trim();if(!text)return;try{await addDoc(collection(db,"liveMessages"),{text,displayName:"দর্শক",userId:user.uid,createdAt:serverTimestamp()});input.value=""}catch(err){alert(`মেসেজ পাঠানো যায়নি: ${err.message}`)}}
+      unsubChat?.();
+      if(db)unsubChat=onSnapshot(query(collection(db,"liveMessages"),orderBy("createdAt","asc")),snap=>{messages.replaceChildren(...snap.docs.slice(-100).map(d=>{const m=el("div",{class:"message"});m.append(el("b",{},`${d.data().displayName||"দর্শক"}: `),document.createTextNode(d.data().text));return m}))},e=>messages.replaceChildren(el("p",{class:"error"},e.message)));
+      else messages.append(el("p",{class:"muted small"},"ডেমো মোডে চ্যাট শুধু এই সেশনে দেখা যাবে।"));
+      form.onsubmit=async e=>{e.preventDefault();const text=input.value.trim();if(!text)return;if(!db){const m=el("div",{class:"message"});m.append(el("b",{},"আপনি: "),document.createTextNode(text));messages.append(m);input.value="";return}try{await addDoc(collection(db,"liveMessages"),{text,displayName:"দর্শক",userId:user.uid,createdAt:serverTimestamp()});input.value=""}catch(err){alert(`মেসেজ পাঠানো যায়নি: ${err.message}`)}}
     }
     async function claimReward(){const key=`amartube_reward_${new Date().toISOString().slice(0,10)}`;if(localStorage.getItem(key)){alert("আজকের বোনাস নেওয়া হয়েছে।");return}stars+=25;localStorage.setItem(key,"1");persist();render()}
     $("uploadForm").onsubmit=async e=>{e.preventDefault();note("");if(!user||!storage){note("Firebase সংযোগ নেই।");return}const file=$("upFile").files[0];if(!file)return;if(!file.type.startsWith("video/")){note("শুধু ভিডিও ফাইল নির্বাচন করুন।");return}if(file.size>500*1024*1024){note("ফাইল 500 MB-এর কম হতে হবে।");return}

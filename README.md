@@ -22,7 +22,7 @@ cd android/app/src/main/assets
 python3 -m http.server 8000
 ```
 
-Open `http://localhost:8000` in a browser. Configure Firebase first.
+Open `http://localhost:8000` in a browser. Without Firebase config, the app opens in demo mode with sample videos; uploads, saved comments and synchronized chat require Firebase setup.
 
 ## Build the Android app
 
